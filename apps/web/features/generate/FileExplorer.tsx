@@ -9,10 +9,10 @@ export interface FileExplorerProps {
   onSelect: (path: string) => void;
 }
 
-/** A VS Code-style file tree. Folders open and close; the selected file is highlighted. */
+/** A VS Code-style file tree for a dark background. Folders open and close; the selected file is highlighted. */
 export function FileExplorer({ tree, selectedPath, onSelect }: FileExplorerProps) {
   return (
-    <nav aria-label="Generated files" className="max-h-[32rem] overflow-auto text-sm">
+    <nav aria-label="Generated files" className="text-sm text-zinc-300">
       <ul role="tree" className="space-y-0.5">
         {tree.map((node) => (
           <TreeItem key={node.path} node={node} depth={0} selectedPath={selectedPath} onSelect={onSelect} />
@@ -46,10 +46,10 @@ function TreeItem({
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
           style={indent}
-          className="flex w-full items-center gap-1 rounded py-1 pr-2 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          className="flex w-full items-center gap-1 rounded py-0.5 pr-2 text-left transition-colors hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-blue-500"
         >
           <span aria-hidden="true" className="w-3 text-zinc-500">{open ? "▾" : "▸"}</span>
-          <span className="truncate font-medium">{node.name}</span>
+          <span className="truncate font-medium text-zinc-200">{node.name}</span>
         </button>
         {open ? (
           <ul role="group" className="space-y-0.5">
@@ -72,8 +72,8 @@ function TreeItem({
         onClick={() => onSelect(node.path)}
         style={indent}
         className={[
-          "flex w-full items-center gap-1 rounded py-1 pr-2 text-left font-mono text-xs",
-          selected ? "bg-zinc-900 text-white" : "hover:bg-zinc-100 dark:hover:bg-zinc-800",
+          "flex w-full items-center gap-1 rounded py-0.5 pr-2 text-left font-mono text-xs transition-colors focus-visible:outline-2 focus-visible:outline-blue-500",
+          selected ? "bg-blue-600/30 text-white" : "text-zinc-400 hover:bg-white/5 hover:text-zinc-200",
         ].join(" ")}
       >
         <span aria-hidden="true" className="w-3" />

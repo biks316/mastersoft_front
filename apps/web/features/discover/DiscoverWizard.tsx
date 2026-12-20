@@ -4,8 +4,6 @@ import { useState, type FormEvent } from "react";
 import { apiCall, describeApiError } from "@/lib/api";
 import { config } from "@/lib/config";
 import { SpecPreview } from "./SpecPreview";
-import { GenerateStep } from "@/features/generate/GenerateStep";
-import { DesignStep } from "@/features/design/DesignStep";
 import {
   buildRoundMessage,
   initialAnswers,
@@ -17,6 +15,11 @@ import {
 
 export interface DiscoverWizardProps {
   token: string;
+  projectId: string;
+  /** Called when the user starts a new project. The shell makes a new project id. */
+  onNewProject: () => void;
+  /** Called when the spec is approved, to move on to design. */
+  onContinue: () => void;
 }
 
 type Phase = "start" | "chat" | "done";
@@ -29,17 +32,12 @@ interface Round {
 
 const SAMPLE_IDEA = "An orders API for a small shop. Staff create and track orders.";
 
-function newProjectId(): string {
-  return `p-${Date.now().toString(36)}`;
-}
-
 /**
  * Guided discovery: start with an idea, answer the model's questions round by round,
  * brainstorm freely, watch the spec fill in, then finalize once the model marks it complete.
  */
-export function DiscoverWizard({ token }: DiscoverWizardProps) {
+export function DiscoverWizard({ token, projectId, onNewProject, onContinue }: DiscoverWizardProps) {
   const [phase, setPhase] = useState<Phase>("start");
-  const [projectId, setProjectId] = useState(newProjectId);
   const [idea, setIdea] = useState(SAMPLE_IDEA);
   const [response, setResponse] = useState<DiscoverResponse | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -105,7 +103,7 @@ export function DiscoverWizard({ token }: DiscoverWizardProps) {
 
   function startOver() {
     setPhase("start");
-    setProjectId(newProjectId());
+    onNewProject();
     setIdea(SAMPLE_IDEA);
     setResponse(null);
     setAnswers({});
@@ -117,29 +115,31 @@ export function DiscoverWizard({ token }: DiscoverWizardProps) {
 
   if (phase === "start") {
     return (
-      <section aria-labelledby="discover-heading" className="mt-8 space-y-4">
-        <h2 id="discover-heading" className="text-lg font-semibold">
-          1. Discover: describe your idea
-        </h2>
-        <form onSubmit={startDiscovery} className="space-y-3">
-          <label className="block text-sm">
-            Project id
-            <input
-              value={projectId}
-              onChange={(e) => setProjectId(e.target.value)}
-              className="mt-1 w-full rounded border px-3 py-2"
-            />
-          </label>
-          <label className="block text-sm">
+      <section aria-labelledby="discover-heading" className="mx-auto max-w-2xl space-y-6">
+        <div>
+          <h2 id="discover-heading" className="text-lg font-semibold tracking-tight">
+            Describe your idea
+          </h2>
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+            Architect will ask a few questions, then write a spec you approve before design starts.
+          </p>
+          <p className="mt-2 font-mono text-xs text-zinc-500">Project {projectId}</p>
+        </div>
+        <form onSubmit={startDiscovery} className="space-y-4">
+          <label className="block text-sm font-medium">
             What do you want to build?
             <textarea
               value={idea}
               onChange={(e) => setIdea(e.target.value)}
-              rows={4}
-              className="mt-1 w-full rounded border px-3 py-2"
+              rows={5}
+              className="mt-2 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 text-sm shadow-sm transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 dark:border-zinc-700 dark:bg-zinc-900"
             />
           </label>
-          <button type="submit" disabled={busy} className="rounded bg-zinc-900 px-3 py-2 text-white disabled:opacity-50">
+          <button
+            type="submit"
+            disabled={busy}
+            className="rounded-lg bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white transition hover:-translate-y-px hover:bg-zinc-700 active:translate-y-0 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+          >
             {busy ? "Starting…" : "Start discovery"}
           </button>
         </form>
@@ -150,16 +150,25 @@ export function DiscoverWizard({ token }: DiscoverWizardProps) {
 
   if (phase === "done" && spec) {
     return (
-      <section aria-labelledby="done-heading" className="mt-8 space-y-4">
-        <h2 id="done-heading" className="text-lg font-semibold">
-          Discovery complete: approved spec
-        </h2>
+      <section aria-labelledby="done-heading" className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="done-heading" className="text-lg font-semibold tracking-tight">
+            Spec approved
+          </h2>
+          <div className="flex gap-2">
+            <button type="button" onClick={startOver} className="rounded-lg border px-3 py-2 text-sm transition hover:bg-zinc-100 dark:hover:bg-zinc-800">
+              Start a new project
+            </button>
+            <button
+              type="button"
+              onClick={onContinue}
+              className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition hover:-translate-y-px hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
+            >
+              Continue to design →
+            </button>
+          </div>
+        </div>
         <SpecPreview draft={spec} />
-        <DesignStep token={token} projectId={projectId} />
-        <GenerateStep token={token} projectId={projectId} />
-        <button type="button" onClick={startOver} className="rounded border px-3 py-2 text-sm">
-          Start a new project
-        </button>
       </section>
     );
   }
@@ -168,7 +177,7 @@ export function DiscoverWizard({ token }: DiscoverWizardProps) {
   const progress = specProgress(response.specDraft);
 
   return (
-    <section aria-labelledby="chat-heading" className="mt-8 grid gap-8 md:grid-cols-2">
+    <section aria-labelledby="chat-heading" className="grid gap-8 md:grid-cols-2">
       <div className="space-y-5">
         <div className="flex items-center justify-between">
           <h2 id="chat-heading" className="text-lg font-semibold">
