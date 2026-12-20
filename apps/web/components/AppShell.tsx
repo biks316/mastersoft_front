@@ -4,7 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import type { ProjectSummary } from "@architect/shared";
 import { loadSession, signOut, type Session } from "@/lib/auth";
 import { LoginForm } from "@/features/auth/LoginForm";
-import { DiscoverCheck } from "@/features/api-check/DiscoverCheck";
+import { DiscoverWizard } from "@/features/discover/DiscoverWizard";
 import { ProjectsDashboard } from "@/features/dashboard/ProjectsDashboard";
 
 // No backend endpoint lists projects yet, so the dashboard stays empty.
@@ -47,7 +47,7 @@ export function AppShell() {
       <div className="mt-6">
         <ProjectsDashboard projects={projects} />
       </div>
-      <DiscoverCheck token={session.idToken} />
+      <DiscoverWizard token={session.idToken} />
     </div>
   );
 }
