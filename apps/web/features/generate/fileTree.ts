@@ -44,10 +44,10 @@ function sortTree(nodes: TreeNode[]): void {
 
 const LANGUAGES: Record<string, string> = {
   ts: "typescript",
-  tsx: "tsx",
+  tsx: "typescript",
   mts: "typescript",
   js: "javascript",
-  jsx: "jsx",
+  jsx: "javascript",
   mjs: "javascript",
   cjs: "javascript",
   json: "json",

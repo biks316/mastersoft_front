@@ -18,6 +18,7 @@ import {
   type SandboxRun,
 } from "./model";
 import { closeTab, NO_TABS, openTab, type EditorTabs } from "./tabs";
+import { currentContent, dirtyPaths, isDirty, withoutDraft, type Drafts } from "./drafts";
 
 export type WorkspaceView = "plan" | "code" | "run";
 
@@ -42,6 +43,8 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
   const [filesJobId, setFilesJobId] = useState<string | null>(null);
   const [files, setFiles] = useState<GeneratedFile[] | null>(null);
   const [tabs, setTabs] = useState<EditorTabs>(NO_TABS);
+  const [drafts, setDrafts] = useState<Drafts>({});
+  const [saving, setSaving] = useState(false);
   const [filter, setFilter] = useState("");
   const [copied, setCopied] = useState(false);
   const [runId, setRunId] = useState<string | null>(null);
@@ -156,6 +159,7 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
     setFiles(null);
     setRun(null);
     setTabs(NO_TABS);
+    setDrafts({});
     try {
       const started = await apiCall<{ jobId: string }>(`${path}/generate/files`, {
         baseUrl: config.apiUrl,
@@ -197,15 +201,47 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
     return buildFileTree((files ?? []).map((f) => f.path).filter((p) => p.toLowerCase().includes(needle)));
   }, [files, fileTree, filter]);
   const activeFile = files?.find((f) => f.path === tabs.active) ?? null;
+  const activeValue = activeFile ? currentContent(files ?? [], drafts, activeFile.path) : null;
+  const unsaved = files ? dirtyPaths(files, drafts) : [];
 
   function selectFile(filePath: string) {
     setTabs((t) => openTab(t, filePath));
   }
 
-  async function copyActiveFile() {
-    if (!activeFile) return;
+  /** Saves one edited file back to the job's stored result. */
+  async function saveFile(filePath: string) {
+    if (!filesJobId || !files || !isDirty(files, drafts, filePath)) return;
+    const content = drafts[filePath] ?? "";
+    setSaving(true);
+    setError(null);
     try {
-      await navigator.clipboard.writeText(activeFile.content);
+      await apiCall(`${path}/jobs/${encodeURIComponent(filesJobId)}/files`, {
+        baseUrl: config.apiUrl,
+        token,
+        method: "POST",
+        body: { path: filePath, content },
+      });
+      setFiles((list) => list?.map((f) => (f.path === filePath ? { ...f, content } : f)) ?? null);
+      // Keep the draft if the user typed more while the save was in flight.
+      setDrafts((d) => (d[filePath] === content ? withoutDraft(d, filePath) : d));
+    } catch (err) {
+      setError(describeApiError(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** Closes a tab. An unsaved file asks first, and closing discards its draft. */
+  function closeFile(filePath: string) {
+    if (files && isDirty(files, drafts, filePath) && !window.confirm(`Discard unsaved changes to ${filePath}?`)) return;
+    setDrafts((d) => withoutDraft(d, filePath));
+    setTabs((t) => closeTab(t, filePath));
+  }
+
+  async function copyActiveFile() {
+    if (activeValue === null) return;
+    try {
+      await navigator.clipboard.writeText(activeValue);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -221,7 +257,7 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
         if (view !== "code" || !(event.metaKey || event.ctrlKey)) return;
         if (event.key.toLowerCase() === "w" && tabs.active) {
           event.preventDefault();
-          setTabs((t) => closeTab(t, t.active ?? ""));
+          closeFile(tabs.active);
         }
         if (event.key.toLowerCase() === "p") {
           event.preventDefault();
@@ -352,11 +388,12 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
                         className="max-w-[14rem] truncate text-left"
                       >
                         {p.split("/").pop()}
+                        {files && isDirty(files, drafts, p) ? <span aria-label="unsaved" className="ml-1 text-amber-400">●</span> : null}
                       </button>
                       <button
                         type="button"
                         aria-label={`Close ${p}`}
-                        onClick={() => setTabs((t) => closeTab(t, p))}
+                        onClick={() => closeFile(p)}
                         className="rounded px-1 text-zinc-500 opacity-0 transition hover:bg-white/10 hover:text-white group-hover:opacity-100 focus:opacity-100"
                       >
                         ×
@@ -395,8 +432,15 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
                 </aside>
 
                 <div className="min-h-0 min-w-0 flex-1 overflow-auto">
-                  {activeFile ? (
-                    <CodeView path={activeFile.path} content={activeFile.content} />
+                  {activeFile && activeValue !== null ? (
+                    <div className="h-full min-h-[24rem]">
+                      <CodeView
+                        path={activeFile.path}
+                        value={activeValue}
+                        onChange={(value) => setDrafts((d) => ({ ...d, [activeFile.path]: value }))}
+                        onSave={() => void saveFile(activeFile.path)}
+                      />
+                    </div>
                   ) : (
                     <p className="p-6 text-sm text-zinc-500">Select a file to see its code.</p>
                   )}
@@ -406,8 +450,11 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#161b22] px-3 py-1.5 text-xs text-zinc-400">
                 <span className="truncate font-mono">{activeFile ? activeFile.path : `${files.length} files`}</span>
                 <span className="flex gap-3">
+                  <span className={unsaved.length > 0 ? "text-amber-400" : undefined}>
+                    {saving ? "Saving…" : unsaved.length > 0 ? `${unsaved.length} unsaved` : "All saved"}
+                  </span>
                   {activeFile ? <span>{languageFor(activeFile.path)}</span> : null}
-                  {activeFile ? <span>{activeFile.content.split("\n").length} lines</span> : null}
+                  {activeValue !== null ? <span>{activeValue.split("\n").length} lines</span> : null}
                   <span>{files.length} files</span>
                 </span>
               </div>
@@ -428,7 +475,7 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
             <button
               type="button"
               onClick={runInSandbox}
-              disabled={!files || !filesJobId || busy !== null}
+              disabled={!files || !filesJobId || busy !== null || unsaved.length > 0}
               className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition hover:-translate-y-px hover:bg-emerald-500 disabled:opacity-50"
             >
               {busy === "run" ? "Starting…" : run ? "Run again" : "▶ Run in sandbox"}
@@ -437,6 +484,11 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
 
           {!files ? (
             <p className="rounded-xl border border-dashed p-8 text-center text-sm text-zinc-500">Write the code first, then run it here.</p>
+          ) : null}
+          {unsaved.length > 0 ? (
+            <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+              Save your changes in the Code tab before running ({unsaved.length} unsaved).
+            </p>
           ) : null}
 
           {run ? (

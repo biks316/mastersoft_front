@@ -1,57 +1,54 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Editor, { type OnMount } from "@monaco-editor/react";
+import { useEffect, useRef } from "react";
 import { languageFor } from "./fileTree";
 
 export interface CodeViewProps {
   path: string;
-  content: string;
+  value: string;
+  onChange: (value: string) => void;
+  /** Called on Cmd/Ctrl+S inside the editor. */
+  onSave: () => void;
 }
 
 /**
- * Read-only code with syntax highlighting and line numbers. Shiki loads when a file is shown,
- * and plain text shows until it is ready, so a large file never blocks the page.
+ * An editable code editor (Monaco, the open-source editor behind VS Code). The editor loads
+ * from its CDN when first shown; until then the page shows a plain placeholder.
  */
-export function CodeView({ path, content }: CodeViewProps) {
-  // The highlighted HTML is kept with the file it was made for, so a new file shows plain text until ready.
-  const [highlighted, setHighlighted] = useState<{ path: string; content: string; html: string } | null>(null);
-  const html = highlighted && highlighted.path === path && highlighted.content === content ? highlighted.html : null;
-  const lines = content.split("\n").length;
-
+export function CodeView({ path, value, onChange, onSave }: CodeViewProps) {
+  // Monaco keeps the handler it was mounted with, so it reads the latest save through a ref.
+  const saveRef = useRef(onSave);
   useEffect(() => {
-    let cancelled = false;
-    import("shiki")
-      .then(({ codeToHtml }) => codeToHtml(content, { lang: languageFor(path), theme: "github-dark" }))
-      .then((out) => {
-        if (!cancelled) setHighlighted({ path, content, html: out });
-      })
-      .catch(() => {
-        // Plain text stays on screen if the language or highlighter fails.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [path, content]);
+    saveRef.current = onSave;
+  }, [onSave]);
+
+  const handleMount: OnMount = (editor, monaco) => {
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveRef.current());
+  };
 
   return (
-    <div className="flex min-h-full font-mono text-xs leading-5">
-      <div aria-hidden="true" className="select-none border-r border-white/10 px-3 py-3 text-right text-zinc-600">
-        {Array.from({ length: lines }, (_, i) => (
-          <div key={i + 1}>{i + 1}</div>
-        ))}
-      </div>
-      {html ? (
-        <div
-          aria-label={`Contents of ${path}`}
-          className="min-w-0 flex-1 px-4 py-3 [&_pre]:m-0 [&_pre]:bg-transparent! [&_pre]:p-0 [&_code]:leading-5"
-          // Shiki escapes the source, so the markup only contains highlighting tags.
-          dangerouslySetInnerHTML={{ __html: html }}
-        />
-      ) : (
-        <pre aria-label={`Contents of ${path}`} className="m-0 min-w-0 flex-1 whitespace-pre px-4 py-3 text-zinc-200">
-          {content}
-        </pre>
-      )}
-    </div>
+    <Editor
+      // Keyed by path, so each file opens with its own undo history and scroll position.
+      key={path}
+      path={path}
+      language={languageFor(path)}
+      value={value}
+      theme="vs-dark"
+      onChange={(next) => onChange(next ?? "")}
+      onMount={handleMount}
+      loading={<p className="p-4 font-mono text-xs text-zinc-500">Loading editor…</p>}
+      options={{
+        minimap: { enabled: false },
+        fontSize: 13,
+        scrollBeyondLastLine: false,
+        automaticLayout: true,
+        tabSize: 2,
+        wordWrap: "off",
+        renderWhitespace: "selection",
+        padding: { top: 12, bottom: 12 },
+      }}
+      height="100%"
+    />
   );
 }

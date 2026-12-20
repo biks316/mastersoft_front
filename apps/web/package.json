@@ -12,11 +12,11 @@
   },
   "dependencies": {
     "@architect/shared": "^0.1.0",
+    "@monaco-editor/react": "^4.7.0",
     "mermaid": "^11.17.2",
     "next": "16.5.3",
     "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "shiki": "^3.23.0"
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
