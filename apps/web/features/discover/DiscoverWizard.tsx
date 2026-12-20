@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { apiCall, describeApiError } from "@/lib/api";
 import { config } from "@/lib/config";
 import { SpecPreview } from "./SpecPreview";
+import { GenerateStep } from "@/features/generate/GenerateStep";
 import { DesignStep } from "@/features/design/DesignStep";
 import {
   buildRoundMessage,
@@ -155,6 +156,7 @@ export function DiscoverWizard({ token }: DiscoverWizardProps) {
         </h2>
         <SpecPreview draft={spec} />
         <DesignStep token={token} projectId={projectId} />
+        <GenerateStep token={token} projectId={projectId} />
         <button type="button" onClick={startOver} className="rounded border px-3 py-2 text-sm">
           Start a new project
         </button>

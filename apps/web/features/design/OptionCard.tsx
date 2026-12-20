@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { DesignOption } from "./model";
+import { MermaidDiagram } from "./MermaidDiagram";
 
 export interface OptionCardProps {
   option: DesignOption;
@@ -107,19 +108,19 @@ export function OptionCard({ option, recommended, selected, onSelect }: OptionCa
         </ul>
       </div>
 
-      <details className="group rounded-lg border border-zinc-200 p-3 text-sm dark:border-zinc-700">
-        <summary className="cursor-pointer font-medium">Diagram (Mermaid)</summary>
-        <div className="mt-2 flex justify-end">
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h4 className="text-sm font-medium">Architecture</h4>
           <button
             type="button"
             onClick={copyDiagram}
             className="rounded border px-2 py-1 text-xs transition hover:bg-zinc-100 dark:hover:bg-zinc-800"
           >
-            {copied ? "Copied" : "Copy"}
+            {copied ? "Copied" : "Copy source"}
           </button>
         </div>
-        <pre className="mt-2 max-h-64 overflow-auto rounded bg-zinc-100 p-3 text-xs dark:bg-zinc-800">{option.mermaid}</pre>
-      </details>
+        <MermaidDiagram source={option.mermaid} />
+      </div>
 
       <button
         type="button"
