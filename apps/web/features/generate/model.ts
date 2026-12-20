@@ -21,7 +21,16 @@ export interface JobStatusResponse {
   kind: string;
   status: "queued" | "running" | "succeeded" | "failed";
   error?: string;
+  /** Files written so far, while the job runs. */
+  progress?: { done: number; total: number };
   result?: { files: GeneratedFile[] };
+}
+
+/** The progress line while a job runs, e.g. "Writing file 3 of 12". */
+export function progressLabel(progress: { done: number; total: number } | undefined): string {
+  if (!progress || progress.total === 0) return "Writing files in the background. This can take a minute.";
+  const current = Math.min(progress.done + 1, progress.total);
+  return `Writing file ${current} of ${progress.total}…`;
 }
 
 /** True once a job will not change again. */

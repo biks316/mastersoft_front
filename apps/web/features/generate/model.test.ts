@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isFinished, jobFailureMessage } from "./model";
+import { isFinished, jobFailureMessage, progressLabel } from "./model";
 
 describe("isFinished", () => {
   it("is true only for succeeded and failed", () => {
@@ -7,6 +7,16 @@ describe("isFinished", () => {
     expect(isFinished({ status: "running" })).toBe(false);
     expect(isFinished({ status: "succeeded" })).toBe(true);
     expect(isFinished({ status: "failed" })).toBe(true);
+  });
+});
+
+describe("progressLabel", () => {
+  it("shows the file being written", () => {
+    expect(progressLabel({ done: 2, total: 12 })).toBe("Writing file 3 of 12…");
+  });
+
+  it("falls back when there is no progress yet", () => {
+    expect(progressLabel(undefined)).toMatch(/background/);
   });
 });
 

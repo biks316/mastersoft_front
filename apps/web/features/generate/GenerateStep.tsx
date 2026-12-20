@@ -9,6 +9,7 @@ import { config } from "@/lib/config";
 import {
   isFinished,
   isRunDone,
+  progressLabel,
   jobFailureMessage,
   runSummary,
   type GeneratedFile,
@@ -29,6 +30,7 @@ const MAX_POLLS = 150; // about five minutes
 export function GenerateStep({ token, projectId }: GenerateStepProps) {
   const [plan, setPlan] = useState<GeneratePlan | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
+  const [jobProgress, setJobProgress] = useState<{ done: number; total: number } | undefined>(undefined);
   const [filesJobId, setFilesJobId] = useState<string | null>(null);
   const [files, setFiles] = useState<GeneratedFile[] | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
@@ -52,6 +54,7 @@ export function GenerateStep({ token, projectId }: GenerateStepProps) {
       try {
         const job = await apiCall<JobStatusResponse>(`${path}/jobs/${encodeURIComponent(jobId)}`, requestBase);
         if (cancelled) return;
+        setJobProgress(job.progress);
         if (isFinished(job)) {
           setJobId(null);
           setBusy(null);
@@ -246,7 +249,7 @@ export function GenerateStep({ token, projectId }: GenerateStepProps) {
         </div>
       ) : null}
 
-      {jobId ? <p className="text-sm text-zinc-600">Writing files in the background. This can take a minute.</p> : null}
+      {jobId ? <p className="text-sm text-zinc-600" aria-live="polite">{progressLabel(jobProgress)}</p> : null}
 
       {files ? (
         <div className="grid gap-4 md:grid-cols-[16rem_1fr]">
