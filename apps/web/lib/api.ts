@@ -3,6 +3,10 @@ export class ApiCallError extends Error {
     readonly status: number,
     readonly code: string,
     readonly details?: unknown,
+    /** Readable text from the server, if it sent one. */
+    readonly serverMessage?: string,
+    /** Quote this when reporting a failure. It is the key to the server logs. */
+    readonly traceId?: string,
   ) {
     super(code);
     this.name = "ApiCallError";
@@ -31,7 +35,13 @@ export async function apiCall<T = unknown>(path: string, options: ApiCallOptions
   const text = await res.text();
   const data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
   if (!res.ok) {
-    throw new ApiCallError(res.status, String(data["error"] ?? "request_failed"), data["details"]);
+    throw new ApiCallError(
+      res.status,
+      String(data["error"] ?? "request_failed"),
+      data["details"],
+      typeof data["message"] === "string" ? data["message"] : undefined,
+      typeof data["traceId"] === "string" ? data["traceId"] : undefined,
+    );
   }
   return data as T;
 }
@@ -42,7 +52,9 @@ export function describeApiError(err: unknown): string {
     if (err.status === 401) return "Your session expired. Sign out and sign in again.";
     if (err.status === 409) return `Not ready yet (${err.code}). Finish the earlier step first.`;
     if (err.status === 429) return "Too many requests. Wait a minute and try again.";
-    return `Request failed (${err.status}: ${err.code}).`;
+    const reference = err.traceId ? ` Reference: ${err.traceId}.` : "";
+    if (err.serverMessage) return `${err.serverMessage}${reference}`;
+    return `Request failed (${err.status}: ${err.code}).${reference}`;
   }
   return "Network error. Check the API URL and that the server allows this origin.";
 }

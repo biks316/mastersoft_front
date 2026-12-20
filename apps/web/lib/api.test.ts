@@ -27,3 +27,16 @@ describe("apiCall", () => {
     expect(error).toMatchObject({ status: 400, code: "invalid_body" });
   });
 });
+
+describe("describeApiError", () => {
+  it("shows the server message and trace reference", async () => {
+    const { describeApiError } = await import("./api");
+    const err = new ApiCallError(502, "llm_schema_invalid", undefined, "The AI model's answer did not match.", "abc-123");
+    expect(describeApiError(err)).toBe("The AI model's answer did not match. Reference: abc-123.");
+  });
+
+  it("falls back to the status and code when the server sent no message", async () => {
+    const { describeApiError } = await import("./api");
+    expect(describeApiError(new ApiCallError(404, "not_found"))).toBe("Request failed (404: not_found).");
+  });
+});
