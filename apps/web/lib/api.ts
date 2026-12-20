@@ -35,3 +35,14 @@ export async function apiCall<T = unknown>(path: string, options: ApiCallOptions
   }
   return data as T;
 }
+
+/** Turns any failure into a short message for the user. */
+export function describeApiError(err: unknown): string {
+  if (err instanceof ApiCallError) {
+    if (err.status === 401) return "Your session expired. Sign out and sign in again.";
+    if (err.status === 409) return `Not ready yet (${err.code}). Finish the earlier step first.`;
+    if (err.status === 429) return "Too many requests. Wait a minute and try again.";
+    return `Request failed (${err.status}: ${err.code}).`;
+  }
+  return "Network error. Check the API URL and that the server allows this origin.";
+}

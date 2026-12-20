@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { apiCall, ApiCallError } from "@/lib/api";
+import { apiCall, describeApiError } from "@/lib/api";
 import { config } from "@/lib/config";
 import { SpecPreview } from "./SpecPreview";
+import { DesignStep } from "@/features/design/DesignStep";
 import {
   buildRoundMessage,
   initialAnswers,
@@ -29,15 +30,6 @@ const SAMPLE_IDEA = "An orders API for a small shop. Staff create and track orde
 
 function newProjectId(): string {
   return `p-${Date.now().toString(36)}`;
-}
-
-function errorText(err: unknown): string {
-  if (err instanceof ApiCallError) {
-    return err.status === 401
-      ? "Your session expired. Sign out and sign in again."
-      : `Request failed (${err.status}: ${err.code}).`;
-  }
-  return "Network error. Check the API URL and that the server allows this origin.";
 }
 
 /**
@@ -75,7 +67,7 @@ export function DiscoverWizard({ token }: DiscoverWizardProps) {
       setHistory((h) => [...h, { number: h.length + 1, sent: sentLabel, reply: reply.reply }]);
       setPhase("chat");
     } catch (err) {
-      setError(errorText(err));
+      setError(describeApiError(err));
     } finally {
       setBusy(false);
     }
@@ -104,7 +96,7 @@ export function DiscoverWizard({ token }: DiscoverWizardProps) {
       setSpec(final);
       setPhase("done");
     } catch (err) {
-      setError(errorText(err));
+      setError(describeApiError(err));
     } finally {
       setBusy(false);
     }
@@ -162,6 +154,7 @@ export function DiscoverWizard({ token }: DiscoverWizardProps) {
           Discovery complete: approved spec
         </h2>
         <SpecPreview draft={spec} />
+        <DesignStep token={token} projectId={projectId} />
         <button type="button" onClick={startOver} className="rounded border px-3 py-2 text-sm">
           Start a new project
         </button>
