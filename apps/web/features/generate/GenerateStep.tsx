@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { apiCall, describeApiError } from "@/lib/api";
+import { CodeView } from "./CodeView";
+import { FileExplorer } from "./FileExplorer";
+import { buildFileTree } from "./fileTree";
 import { config } from "@/lib/config";
 import {
   isFinished,
@@ -171,6 +174,7 @@ export function GenerateStep({ token, projectId }: GenerateStepProps) {
     }
   }
 
+  const fileTree = useMemo(() => buildFileTree((files ?? []).map((f) => f.path)), [files]);
   const current = files?.find((f) => f.path === selectedPath) ?? null;
 
   return (
@@ -245,32 +249,13 @@ export function GenerateStep({ token, projectId }: GenerateStepProps) {
       {jobId ? <p className="text-sm text-zinc-600">Writing files in the background. This can take a minute.</p> : null}
 
       {files ? (
-        <div className="grid gap-4 md:grid-cols-[14rem_1fr]">
-          <ul aria-label="Generated files" className="space-y-1 text-sm">
-            {files.map((f) => (
-              <li key={f.path}>
-                <button
-                  type="button"
-                  onClick={() => setSelectedPath(f.path)}
-                  aria-pressed={f.path === selectedPath}
-                  className={[
-                    "w-full truncate rounded px-2 py-1 text-left font-mono text-xs",
-                    f.path === selectedPath ? "bg-zinc-900 text-white" : "hover:bg-zinc-100 dark:hover:bg-zinc-800",
-                  ].join(" ")}
-                >
-                  {f.path}
-                </button>
-              </li>
-            ))}
-          </ul>
+        <div className="grid gap-4 md:grid-cols-[16rem_1fr]">
+          <FileExplorer tree={fileTree} selectedPath={selectedPath} onSelect={setSelectedPath} />
           {current ? (
-            <pre
-              aria-label={`Contents of ${current.path}`}
-              className="max-h-[32rem] overflow-auto rounded-lg bg-zinc-950 p-4 text-xs text-zinc-100"
-            >
-              {current.content}
-            </pre>
-          ) : null}
+            <CodeView path={current.path} content={current.content} />
+          ) : (
+            <p className="text-sm text-zinc-600">Select a file to see its code.</p>
+          )}
         </div>
       ) : null}
 
