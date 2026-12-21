@@ -56,6 +56,8 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
   const [filter, setFilter] = useState("");
   const [copied, setCopied] = useState(false);
   const [framework, setFramework] = useState<string | null>(null);
+  // The sandbox has a Python runner only; Java and Node projects are saved but not run.
+  const canRunInSandbox = FRAMEWORK_CHOICES.find((f) => f.id === framework)?.runnable ?? false;
   const [change, setChange] = useState("");
   const [runId, setRunId] = useState<string | null>(null);
   const [run, setRun] = useState<SandboxRun | null>(null);
@@ -634,6 +636,11 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
 
       {view === "run" ? (
         <section aria-labelledby="run-heading" className="space-y-4">
+          {framework && !canRunInSandbox ? (
+            <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+              Java and Node projects can’t run in the sandbox yet. The sandbox only runs Python, so the code here is saved but not executed.
+            </p>
+          ) : null}
           <header className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 id="run-heading" className="text-lg font-semibold tracking-tight">Run</h2>
@@ -644,7 +651,8 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
             <button
               type="button"
               onClick={runInSandbox}
-              disabled={!files || !filesJobId || busy !== null || unsaved.length > 0}
+              disabled={!files || !filesJobId || busy !== null || unsaved.length > 0 || !canRunInSandbox}
+              title={canRunInSandbox ? undefined : "Only Python projects can run in the sandbox yet."}
               className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition hover:-translate-y-px hover:bg-emerald-500 disabled:opacity-50"
             >
               {busy === "run" ? "Starting…" : run ? "Run again" : "▶ Run in sandbox"}
