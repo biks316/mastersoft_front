@@ -199,17 +199,19 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
     }
   }
 
-  /** Shows the framework's starter project (no model call), read-only until code is written. */
+  /** Clones the framework's starter from start.spring.io and saves it as the project's code (no model call). */
   async function cloneStarter() {
     setBusy("clone");
     setError(null);
     try {
-      const starter = await apiCall<{ framework: string; files: GeneratedFile[] }>(`${path}/starter`, {
+      const starter = await apiCall<{ jobId: string; framework: string; files: GeneratedFile[] }>(`${path}/clone`, {
         baseUrl: config.apiUrl,
         token,
+        method: "POST",
+        body: {},
       });
       setFiles(starter.files);
-      setFilesJobId(null);
+      setFilesJobId(starter.jobId);
       setTabs(NO_TABS);
       setDrafts({});
       setRun(null);
@@ -468,11 +470,7 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
 
       {view === "code" ? (
         <section aria-labelledby="code-heading" className="space-y-4">
-          {files && !filesJobId ? (
-            <p role="status" className="rounded-lg border border-sky-300 bg-sky-50 px-4 py-3 text-sm text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200">
-              This is the unmodified starter from start.spring.io. Read-only until you write code from the Plan step, which adds the generated files on top of it.
-            </p>
-          ) : null}
+
           <header className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 id="code-heading" className="text-lg font-semibold tracking-tight">Code</h2>
