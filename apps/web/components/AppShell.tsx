@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { hrefWithProject, projectIdFromSearch } from "@/lib/projectUrl";
 import { loadSession, signOut, type Session } from "@/lib/auth";
 import { LoginForm } from "@/features/auth/LoginForm";
 import { DiscoverWizard } from "@/features/discover/DiscoverWizard";
@@ -41,7 +42,17 @@ export function AppShell() {
   );
   const [step, setStep] = useState<Step>("discover");
   // The id is made in the browser only, so the server render never reads the clock.
-  const [projectId, setProjectId] = useState(() => (typeof window === "undefined" ? "" : newProjectId()));
+  // The project id comes from the URL, so a reload reopens the same project. A new one is made only when the URL has none.
+  const [projectId, setProjectId] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return projectIdFromSearch(window.location.search) ?? newProjectId();
+  });
+
+  useEffect(() => {
+    if (!mounted || !projectId) return;
+    if (projectIdFromSearch(window.location.search) === projectId) return;
+    window.history.replaceState(null, "", hrefWithProject(window.location.href, projectId));
+  }, [mounted, projectId]);
 
   if (!mounted) return null;
 

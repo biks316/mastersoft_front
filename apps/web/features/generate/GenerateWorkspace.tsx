@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { apiCall, describeApiError } from "@/lib/api";
+import { apiCall, ApiCallError, describeApiError } from "@/lib/api";
 import { config } from "@/lib/config";
 import { CodeView } from "./CodeView";
 import { FileExplorer } from "./FileExplorer";
@@ -21,6 +21,12 @@ import { closeTab, NO_TABS, openTab, type EditorTabs } from "./tabs";
 import { currentContent, dirtyPaths, isDirty, withoutDraft, type Drafts } from "./drafts";
 
 export type WorkspaceView = "plan" | "code" | "run";
+
+/** What the server keeps for a project: enough to reopen its plan and code. */
+interface SavedProject {
+  plan: GeneratePlan | null;
+  filesJobId: string | null;
+}
 
 export interface GenerateWorkspaceProps {
   token: string;
@@ -140,6 +146,33 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
       if (timer) clearTimeout(timer);
     };
   }, [runId, token, path]);
+
+  // On open (and after a reload), restore the saved plan and the latest code for this project.
+  useEffect(() => {
+    let cancelled = false;
+    const requestBase = { baseUrl: config.apiUrl, token };
+    (async () => {
+      try {
+        const saved = await apiCall<SavedProject>(path, requestBase);
+        if (cancelled) return;
+        if (saved.plan) setPlan(saved.plan);
+        if (saved.filesJobId) {
+          const job = await apiCall<JobStatusResponse>(`${path}/jobs/${encodeURIComponent(saved.filesJobId)}`, requestBase);
+          if (cancelled || !job.result) return;
+          setFiles(job.result.files);
+          setFilesJobId(saved.filesJobId);
+          const first = job.result.files[0]?.path;
+          if (first) setTabs(openTab(NO_TABS, first));
+        }
+      } catch (err) {
+        // A new project has nothing saved yet, so a missing project is not an error.
+        if (!cancelled && !(err instanceof ApiCallError && err.status === 404)) setError(describeApiError(err));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [path, token]);
 
   async function makePlan() {
     setBusy("plan");
