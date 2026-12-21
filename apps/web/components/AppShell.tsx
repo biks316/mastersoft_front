@@ -7,8 +7,9 @@ import { LoginForm } from "@/features/auth/LoginForm";
 import { DiscoverWizard } from "@/features/discover/DiscoverWizard";
 import { DesignStep } from "@/features/design/DesignStep";
 import { GenerateWorkspace, type WorkspaceView } from "@/features/generate/GenerateWorkspace";
+import { OldProjects, type ProjectSummary } from "@/features/projects/OldProjects";
 
-export type Step = "discover" | "design" | "plan" | "code" | "run";
+export type Step = "discover" | "design" | "plan" | "code" | "run" | "projects";
 
 const STEPS: Array<{ id: Step; label: string }> = [
   { id: "discover", label: "Discover" },
@@ -16,6 +17,7 @@ const STEPS: Array<{ id: Step; label: string }> = [
   { id: "plan", label: "Plan" },
   { id: "code", label: "Code" },
   { id: "run", label: "Run" },
+  { id: "projects", label: "Old projects" },
 ];
 
 const WORKSPACE_STEPS: Step[] = ["plan", "code", "run"];
@@ -143,6 +145,15 @@ export function AppShell() {
             </div>
             <div hidden={step !== "design"}>
               <DesignStep key={projectId} token={session.idToken} projectId={projectId} />
+            </div>
+            <div hidden={step !== "projects"}>
+              <OldProjects
+                token={session.idToken}
+                onOpen={(project: ProjectSummary) => {
+                  setProjectId(project.id);
+                  setStep(project.hasCode ? "code" : project.specApproved ? "design" : "discover");
+                }}
+              />
             </div>
             <div hidden={!WORKSPACE_STEPS.includes(step)}>
               <GenerateWorkspace
