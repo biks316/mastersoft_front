@@ -19,12 +19,14 @@ import {
 } from "./model";
 import { closeTab, NO_TABS, openTab, type EditorTabs } from "./tabs";
 import { currentContent, dirtyPaths, isDirty, withoutDraft, type Drafts } from "./drafts";
+import { FRAMEWORK_CHOICES } from "./frameworks";
 
 export type WorkspaceView = "plan" | "code" | "run";
 
 /** What the server keeps for a project: enough to reopen its plan and code. */
 interface SavedProject {
   plan: GeneratePlan | null;
+  framework: string | null;
   filesJobId: string | null;
 }
 
@@ -53,6 +55,8 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
   const [saving, setSaving] = useState(false);
   const [filter, setFilter] = useState("");
   const [copied, setCopied] = useState(false);
+  const [framework, setFramework] = useState<string | null>(null);
+  const [change, setChange] = useState("");
   const [runId, setRunId] = useState<string | null>(null);
   const [run, setRun] = useState<SandboxRun | null>(null);
   const [busy, setBusy] = useState<"plan" | "files" | "run" | null>(null);
@@ -156,6 +160,7 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
         const saved = await apiCall<SavedProject>(path, requestBase);
         if (cancelled) return;
         if (saved.plan) setPlan(saved.plan);
+        if (saved.framework) setFramework(saved.framework);
         if (saved.filesJobId) {
           const job = await apiCall<JobStatusResponse>(`${path}/jobs/${encodeURIComponent(saved.filesJobId)}`, requestBase);
           if (cancelled || !job.result) return;
@@ -175,10 +180,18 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
   }, [path, token]);
 
   async function makePlan() {
+    if (!framework) return;
     setBusy("plan");
     setError(null);
     try {
-      setPlan(await apiCall<GeneratePlan>(`${path}/generate/plan`, { baseUrl: config.apiUrl, token, method: "POST", body: {} }));
+      setPlan(
+        await apiCall<GeneratePlan>(`${path}/generate/plan`, {
+          baseUrl: config.apiUrl,
+          token,
+          method: "POST",
+          body: { framework },
+        }),
+      );
     } catch (err) {
       setError(describeApiError(err));
     } finally {
@@ -201,6 +214,27 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
         body: {},
       });
       setJobId(started.jobId);
+    } catch (err) {
+      setBusy(null);
+      setError(describeApiError(err));
+    }
+  }
+
+  /** Sends a change request for the saved code. The change is a new job; the result replaces the code when it finishes. */
+  async function requestChange() {
+    if (!filesJobId || !change.trim()) return;
+    setBusy("files");
+    setError(null);
+    try {
+      const started = await apiCall<{ jobId: string }>(`${path}/jobs/${encodeURIComponent(filesJobId)}/refine`, {
+        baseUrl: config.apiUrl,
+        token,
+        method: "POST",
+        body: { instruction: change.trim() },
+      });
+      setJobProgress(undefined);
+      setJobId(started.jobId);
+      setChange("");
     } catch (err) {
       setBusy(null);
       setError(describeApiError(err));
@@ -306,6 +340,39 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
 
       {view === "plan" ? (
         <section aria-labelledby="plan-heading" className="space-y-5">
+          <fieldset className="space-y-3">
+            <legend className="text-sm font-medium">Framework</legend>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {FRAMEWORK_CHOICES.map((f) => {
+                const selected = framework === f.id;
+                return (
+                  <label
+                    key={f.id}
+                    className={[
+                      "cursor-pointer rounded-xl border p-4 transition hover:shadow-sm",
+                      selected ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40" : "border-zinc-200 hover:border-zinc-400 dark:border-zinc-800",
+                    ].join(" ")}
+                  >
+                    <input
+                      type="radio"
+                      name="framework"
+                      value={f.id}
+                      checked={selected}
+                      onChange={() => setFramework(f.id)}
+                      className="sr-only"
+                    />
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="font-medium">{f.label}</span>
+                      {f.recommended ? <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-xs text-white">Recommended</span> : null}
+                    </span>
+                    <span className="mt-1 block text-sm text-zinc-600 dark:text-zinc-400">{f.hint}</span>
+                  </label>
+                );
+              })}
+            </div>
+            {!framework ? <p className="text-sm text-amber-700 dark:text-amber-400">Choose a framework to make the plan.</p> : null}
+          </fieldset>
+
           <header className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 id="plan-heading" className="text-lg font-semibold tracking-tight">Plan</h2>
@@ -315,7 +382,7 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
               <button
                 type="button"
                 onClick={makePlan}
-                disabled={busy !== null}
+                disabled={busy !== null || !framework}
                 className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition hover:-translate-y-px hover:bg-zinc-700 active:translate-y-0 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
               >
                 {busy === "plan" ? "Planning…" : plan ? "Re-plan files" : "Plan files"}
@@ -381,6 +448,36 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
               </button>
             ) : null}
           </header>
+
+          {files && filesJobId ? (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void requestChange();
+              }}
+              className="flex flex-col gap-2 sm:flex-row"
+            >
+              <label className="sr-only" htmlFor="change-request">Describe a change</label>
+              <input
+                id="change-request"
+                value={change}
+                onChange={(event) => setChange(event.target.value)}
+                placeholder="Describe a change, e.g. add input validation to the orders endpoint"
+                disabled={busy !== null || unsaved.length > 0}
+                className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900"
+              />
+              <button
+                type="submit"
+                disabled={busy !== null || !change.trim() || unsaved.length > 0}
+                className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition hover:-translate-y-px hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+              >
+                {busy === "files" ? "Applying…" : "Apply change"}
+              </button>
+            </form>
+          ) : null}
+          {unsaved.length > 0 && files ? (
+            <p className="text-xs text-amber-700 dark:text-amber-400">Save your edits before asking for a change.</p>
+          ) : null}
 
           {jobId ? (
             <div className="space-y-2" aria-live="polite">
