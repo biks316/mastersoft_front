@@ -59,7 +59,7 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
   const [change, setChange] = useState("");
   const [runId, setRunId] = useState<string | null>(null);
   const [run, setRun] = useState<SandboxRun | null>(null);
-  const [busy, setBusy] = useState<"plan" | "files" | "run" | null>(null);
+  const [busy, setBusy] = useState<"plan" | "clone" | "files" | "run" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const path = `/projects/${encodeURIComponent(projectId)}`;
@@ -199,6 +199,28 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
     }
   }
 
+  /** Shows the framework's starter project (no model call), read-only until code is written. */
+  async function cloneStarter() {
+    setBusy("clone");
+    setError(null);
+    try {
+      const starter = await apiCall<{ framework: string; files: GeneratedFile[] }>(`${path}/starter`, {
+        baseUrl: config.apiUrl,
+        token,
+      });
+      setFiles(starter.files);
+      setFilesJobId(null);
+      setTabs(NO_TABS);
+      setDrafts({});
+      setRun(null);
+      onNavigate("code");
+    } catch (err) {
+      setError(describeApiError(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function writeFiles() {
     setBusy("files");
     setError(null);
@@ -277,7 +299,11 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
 
   /** Saves one edited file back to the job's stored result. */
   async function saveFile(filePath: string) {
-    if (!filesJobId || !files || !isDirty(files, drafts, filePath)) return;
+    if (!files || !isDirty(files, drafts, filePath)) return;
+    if (!filesJobId) {
+      setError("Write code from the Plan step before saving changes. The starter is read-only.");
+      return;
+    }
     const content = drafts[filePath] ?? "";
     setSaving(true);
     setError(null);
@@ -387,6 +413,16 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
               >
                 {busy === "plan" ? "Planning…" : plan ? "Re-plan files" : "Plan files"}
               </button>
+              {framework?.startsWith("spring-boot") ? (
+                <button
+                  type="button"
+                  onClick={cloneStarter}
+                  disabled={busy !== null}
+                  className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium transition hover:-translate-y-px hover:border-zinc-500 active:translate-y-0 disabled:opacity-50 dark:border-zinc-700"
+                >
+                  {busy === "clone" ? "Cloning…" : "Clone starter"}
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={writeFiles}
@@ -432,6 +468,11 @@ export function GenerateWorkspace({ token, projectId, view, onNavigate }: Genera
 
       {view === "code" ? (
         <section aria-labelledby="code-heading" className="space-y-4">
+          {files && !filesJobId ? (
+            <p role="status" className="rounded-lg border border-sky-300 bg-sky-50 px-4 py-3 text-sm text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200">
+              This is the unmodified starter from start.spring.io. Read-only until you write code from the Plan step, which adds the generated files on top of it.
+            </p>
+          ) : null}
           <header className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 id="code-heading" className="text-lg font-semibold tracking-tight">Code</h2>
